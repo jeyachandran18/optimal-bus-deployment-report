@@ -1,0 +1,49 @@
+# Install: pip install pandas matplotlib seaborn prophet holidays
+
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import holidays
+from prophet import Prophet
+
+# Load the data
+df = pd.read_csv('passenger_counts.csv')  # columns: 'Date','PassengerCount'
+df['Date'] = pd.to_datetime(df['Date'])
+df_prophet = df.rename(columns={'Date':'ds','PassengerCount':'y'})
+
+# Generate Indian holidays for years in the dataset
+years = df_prophet['ds'].dt.year.unique()
+ind_holidays = holidays.country_holidays('IN', years=years)
+holiday_df = pd.DataFrame({
+    'holiday': [ind_holidays.get(str(date), "Holiday") for date in ind_holidays],
+    'ds': pd.to_datetime(list(ind_holidays.keys()))
+})
+
+# Build and fit the Prophet model with weekend and holiday effects
+model = Prophet(weekly_seasonality=True, yearly_seasonality=True, holidays=holiday_df)
+model.fit(df_prophet)
+
+# Forecast future passenger counts
+future = model.make_future_dataframe(periods=30)
+forecast = model.predict(future)
+
+# Line diagram: Actual vs forecast
+plt.figure(figsize=(12, 6))
+plt.plot(df_prophet['ds'], df_prophet['y'], label="Actual")
+plt.plot(forecast['ds'], forecast['yhat'], label="Predicted")
+plt.title('Forecast of Passenger Counts')
+plt.xlabel('Date')
+plt.ylabel('Passenger Count')
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+# Heatmap: Day of week vs Week of year
+df['weekday'] = df['Date'].dt.day_name()
+df['week'] = df['Date'].dt.isocalendar().week
+heatmap_data = df.pivot_table(index='weekday', columns='week', values='PassengerCount', aggfunc='mean')
+plt.figure(figsize=(15,5))
+sns.heatmap(heatmap_data, cmap="YlGnBu")
+plt.title('Passenger Count Heatmap: Day vs Week')
+plt.tight_layout()
+plt.show()
